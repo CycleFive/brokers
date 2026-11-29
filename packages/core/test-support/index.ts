@@ -89,7 +89,7 @@ export async function finishSignIn(d: SignInDriver, s: Awaited<ReturnType<typeof
   });
   const back = cb.headers.get("location") ? new URL(cb.headers.get("location")!) : null;
   const code = back?.searchParams.get("code");
-  if (!code) return { cb, token: null as string | null };
+  if (!code) return { cb, token: null as string | null, refreshToken: null as string | null };
   const tok = await d.call("/oauth/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -102,6 +102,6 @@ export async function finishSignIn(d: SignInDriver, s: Awaited<ReturnType<typeof
       resource: `${d.base}/mcp`,
     }).toString(),
   });
-  const t = (await tok.json()) as { access_token?: string };
-  return { cb, token: t.access_token ?? null };
+  const t = (await tok.json()) as { access_token?: string; refresh_token?: string };
+  return { cb, token: t.access_token ?? null, refreshToken: t.refresh_token ?? null };
 }

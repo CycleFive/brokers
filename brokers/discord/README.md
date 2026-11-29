@@ -218,7 +218,7 @@ Then ask for `bot_info`: it should show the bot's name and `message_content: ena
 | Tools answer "bot token was rejected" | `wrangler secret put DISCORD_BOT_TOKEN` again (tokens die when reset). |
 
 `npx wrangler tail` shows every sign-in step as a JSON line (`config_error`,
-`token_exchange_failed`, `sign_in_refused`, `sign_in`, `oauth_endpoint`, `tool_call`).
+`token_exchange_failed`, `sign_in_refused`, `sign_in`, `oauth_endpoint`, `oauth_error`, `mcp_unauthorized`, `tool_call`).
 
 ## Internal feed (for mailroom)
 

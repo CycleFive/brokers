@@ -282,4 +282,95 @@ describe("createBroker", () => {
     const r = (await (await mcp(e, token!, whoami)).json()) as any;
     expect(r.error.message).toBe("Server not configured: X is not set");
   });
+
+  // What a client meets once the hour-long access token is gone. Each case is a clear,
+  // recoverable answer on the wire and one log line saying which check failed.
+  describe("an expired access token", () => {
+    const HOUR = 3600e3;
+    const events = () => logs.map((l) => JSON.parse(l));
+    const refresh = (d: SignInDriver, client_id: string, refresh_token: string) =>
+      d.call("/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token, client_id }).toString(),
+      });
+    const register = async (d: SignInDriver) =>
+      (
+        (await (
+          await d.call("/oauth/register", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ client_name: "Claude", redirect_uris: [DRIVER_REDIRECT], token_endpoint_auth_method: "none" }),
+          })
+        ).json()) as { client_id: string }
+      ).client_id;
+
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it("is a 401 challenge that says where to sign in, and is logged", async () => {
+      const e = env();
+      const { token } = await signedIn(e);
+      expect((await mcp(e, token!, whoami)).status).toBe(200);
+
+      vi.setSystemTime(Date.now() + HOUR + 1000);
+      const res = await mcp(e, token!, whoami);
+      expect(res.status).toBe(401);
+      const challenge = res.headers.get("www-authenticate")!;
+      expect(challenge).toContain('error="invalid_token"');
+      expect(challenge).toContain(`resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`);
+      expect(events()).toContainEqual({ event: "mcp_unauthorized", bearer: true });
+    });
+
+    it("is replaced by a refresh, hours later and more than once", async () => {
+      const e = env();
+      const { d, s, token, refreshToken } = await signedIn(e);
+      let rt = refreshToken!;
+      for (let hour = 1; hour <= 6; hour++) {
+        vi.setSystemTime(Date.now() + HOUR + 1000);
+        const r = await refresh(d, s.client_id, rt);
+        expect(r.status).toBe(200);
+        const t = (await r.json()) as { access_token: string; refresh_token: string };
+        expect((await mcp(e, t.access_token, whoami)).status).toBe(200);
+        rt = t.refresh_token;
+      }
+      expect((await mcp(e, token!, whoami)).status).toBe(401);
+    });
+
+    it("a refresh from a different registration of the same client is invalid_grant, logged with the reason, and costs the grant nothing", async () => {
+      const e = env();
+      const { d, s, refreshToken } = await signedIn(e);
+      const second = await register(d);
+      vi.setSystemTime(Date.now() + HOUR + 1000);
+
+      const r = await refresh(d, second, refreshToken!);
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as { error: string }).error).toBe("invalid_grant");
+      expect(events()).toContainEqual({
+        event: "oauth_error",
+        code: "invalid_grant",
+        status: 400,
+        category: "refresh-token-grant",
+        reason: "client_mismatch",
+      });
+
+      // The registration that holds the grant can still refresh.
+      expect((await refresh(d, s.client_id, refreshToken!)).status).toBe(200);
+    });
+
+    it("a refresh token that matches no grant is invalid_grant, logged with the reason", async () => {
+      const e = env();
+      const { d, s } = await signedIn(e);
+      const r = await refresh(d, s.client_id, "u1:nosuchgrant:xxxxxxxx");
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as { error: string }).error).toBe("invalid_grant");
+      expect(events()).toContainEqual({ event: "oauth_error", code: "invalid_grant", status: 400, category: "refresh-token-grant", reason: "grant_not_found" });
+    });
+
+    it("a request with no bearer at all is logged as such", async () => {
+      const res = await driver(env()).call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whoami) });
+      expect(res.status).toBe(401);
+      expect(events()).toContainEqual({ event: "mcp_unauthorized", bearer: false });
+    });
+  });
 });
