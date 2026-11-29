@@ -61,6 +61,12 @@ export function createBroker<E extends BaseEnv, P, C>(
       // Claude prefers CIMD when advertised. DISABLE_CIMD="true" forces Dynamic Client Registration.
       clientIdMetadataDocumentEnabled: env.DISABLE_CIMD !== "true",
       accessTokenTTL: 3600,
+      // Which check refused a token request (a refresh above all). The wire answer is a bare
+      // invalid_grant by design; this line is how `wrangler tail` tells a client that sent a
+      // stale refresh token from one that refreshed under another registration.
+      onError({ code, status, internal }) {
+        console.log(JSON.stringify({ event: "oauth_error", code, status, category: internal.category, reason: internal.reason }));
+      },
     });
 
     const rs = new OAuthResourceServer<E, P>({
@@ -95,7 +101,13 @@ export function createBroker<E extends BaseEnv, P, C>(
     if (pathname === "/authorize") return handleAuthorize(request, env, as.getOAuthApi(env), signIn, cfg.title);
     if (pathname === "/callback") return handleCallback(request, env, as.getOAuthApi(env), ctx, signIn);
     if (pathname === "/mcp" || pathname.startsWith("/mcp/") || pathname.startsWith("/.well-known/oauth-protected-resource")) {
-      return rs.fetch(request, env, ctx);
+      const res = await rs.fetch(request, env, ctx);
+      // An expired or unknown access token. The client is expected to refresh and come back;
+      // a run of these with no /oauth/token line after it is a client that did not.
+      if (res.status === 401) {
+        console.log(JSON.stringify({ event: "mcp_unauthorized", bearer: /^bearer /i.test(request.headers.get("authorization") ?? "") }));
+      }
+      return res;
     }
     if (pathname === "/" && request.method === "GET") {
       return new Response(`${cfg.name} ${VERSION}: MCP endpoint at ${publicUrl(env)}/mcp\n`, {
