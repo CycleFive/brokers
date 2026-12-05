@@ -97,7 +97,8 @@ Check a manifest without touching Cloudflare: `npm run mailbox -- check --manife
    broker's README describes in its Setup step 1.
 2. Add the mailbox to `mailboxes.jsonc`, with each broker's `vars` and, if agents read its
    mail, a `mail` entry (optionally with mailroom's `wake` block, copied as written; its
-   webhook secrets are set on `mailroom-core` with `wrangler secret put`, never here). Run `npm run mailbox -- check` to see the names and URLs it will use.
+   webhook secrets are set on `mailroom-core` with `wrangler secret put`, never here).
+   Run `npm run mailbox -- check` to see the names and URLs it will use.
 3. Run `npm run mailbox -- deploy <name> --mailroom`. It creates each Worker and its KV
    namespace, asks for each secret (type them when it does), deploys and verifies each copy,
    then deploys mailroom with every mailbox's entry. A new hostname takes a few minutes to
