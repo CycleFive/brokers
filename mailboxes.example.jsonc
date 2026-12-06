@@ -64,7 +64,11 @@
           // "type" and "broker" are required; other keys depend on the type.
           { "type": "discord", "broker": "discord", "channels": "$lists.team-channels" },
           { "type": "github", "broker": "github", "repos": "$lists.team-repos" }
-        ]
+        ],
+        // Optional. mailroom's wake webhook block (mailroom README, "Wake webhook"), copied
+        // as written. The URL and keys are never here: they are mailroom Worker secrets
+        // (WAKE_URL_<MAILBOX>, WAKE_HMAC_<MAILBOX>, optional WAKE_AUTH_<MAILBOX>).
+        "wake": { "tags": ["routed:mention", "routed:review", "routed:assigned", "mine"], "batch_secs": 90 }
       }
     },
 

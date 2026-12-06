@@ -17,6 +17,8 @@ export interface MailSource {
 export interface MailEntry {
   signin: string;
   sources: MailSource[];
+  /** mailroom's opt-in wake block, passed through as written; mailroom validates it. */
+  wake?: Record<string, unknown>;
 }
 export interface MailboxEntry {
   brokers: Record<string, BrokerEntry>;
@@ -155,7 +157,7 @@ function checkMail(raw: unknown, path: string, brokers: Record<string, BrokerEnt
     problems.push(`${path}: must be an object`);
     return undefined;
   }
-  checkKeys(raw, ["signin", "sources"], path, problems);
+  checkKeys(raw, ["signin", "sources", "wake"], path, problems);
   const names = Object.keys(brokers);
   let signin = "";
   if (typeof raw.signin === "string" && Object.hasOwn(brokers, raw.signin)) signin = raw.signin;
@@ -173,7 +175,16 @@ function checkMail(raw: unknown, path: string, brokers: Record<string, BrokerEnt
       sources.push(s as MailSource);
     });
   }
-  return { signin, sources };
+  if (raw.wake === undefined) return { signin, sources };
+  if (!isObj(raw.wake)) {
+    problems.push(`${path}.wake: must be an object`);
+    return { signin, sources };
+  }
+  // The webhook URL and keys are mailroom Worker secrets, never part of its config var.
+  for (const k of ["url", "hmac", "auth", "secret", "key", "token"]) {
+    if (Object.hasOwn(raw.wake, k)) problems.push(`${path}.wake.${k}: secrets go in mailroom's Worker secrets (WAKE_URL_<MAILBOX>, ...), not the manifest`);
+  }
+  return { signin, sources, wake: raw.wake };
 }
 
 function checkMailbox(name: string, raw: unknown, problems: string[]): MailboxEntry | undefined {

@@ -194,6 +194,21 @@ describe("parseManifest", () => {
     expect(m.mailboxes.m1.mail?.sources[0].repos).toEqual(["o/a", "o/b"]);
   });
 
+  it("passes a mail.wake block through and refuses secrets in it", () => {
+    const m = parseManifest(`{ "mailboxes": { "m1": { "brokers": { "alpha": {} },
+      "mail": { "signin": "alpha", "sources": [], "wake": { "tags": ["routed:review"], "batch_secs": 90 } } } } }`);
+    expect(m.mailboxes.m1.mail?.wake).toEqual({ tags: ["routed:review"], batch_secs: 90 });
+    const problems = problemsOf(() =>
+      parseManifest(`{ "mailboxes": { "m1": { "brokers": { "alpha": {} },
+        "mail": { "signin": "alpha", "sources": [], "wake": { "tags": ["x"], "url": "https://hook.example" } } } } }`),
+    );
+    expect(paths(problems)).toEqual(["mailboxes.m1.mail.wake.url"]);
+    const notObject = problemsOf(() =>
+      parseManifest(`{ "mailboxes": { "m1": { "brokers": { "alpha": {} }, "mail": { "signin": "alpha", "sources": [], "wake": true } } } }`),
+    );
+    expect(paths(notObject)).toEqual(["mailboxes.m1.mail.wake"]);
+  });
+
   it("reports every problem at once, each with its path", () => {
     const problems = problemsOf(() =>
       parseManifest(`{

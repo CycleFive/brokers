@@ -86,6 +86,17 @@ const MAILROOM_EXAMPLE = {
 };
 
 describe("renderMailroom", () => {
+  it("copies a mailbox's wake block into its agent, and adds none where there is none", () => {
+    const text = MAIL_MANIFEST.replace(`"keep": "tagged" } ] } },`, `"keep": "tagged" } ], "wake": { "tags": ["mine"] } } },`);
+    expect(text).not.toBe(MAIL_MANIFEST);
+    const { manifest, copies } = copiesOf(text);
+    const agents = (renderMailroom(manifest, copies, MAILROOM_EXAMPLE).vars as any).MAILROOM.agents;
+    expect(agents.m1.wake).toEqual({ tags: ["mine"] });
+    const plain = copiesOf(MAIL_MANIFEST);
+    const plainAgents = (renderMailroom(plain.manifest, plain.copies, MAILROOM_EXAMPLE).vars as any).MAILROOM.agents;
+    expect(plainAgents.m1).not.toHaveProperty("wake");
+  });
+
   it("builds mailroom's services and agents from the mail entries", () => {
     const { manifest, copies } = copiesOf(MAIL_MANIFEST);
     const out = renderMailroom(manifest, copies, MAILROOM_EXAMPLE);

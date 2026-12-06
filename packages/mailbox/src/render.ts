@@ -38,6 +38,7 @@ export function renderMailroom(manifest: Manifest, copies: Copy[], example: Reco
     agents[mailbox] = {
       signin: signin.binding,
       sources: sources.map(({ source, copy }): MailSource => ({ ...structuredClone(source), broker: copy.binding })),
+      ...(mb.mail.wake === undefined ? {} : { wake: structuredClone(mb.mail.wake) }),
     };
   }
   if (Object.keys(agents).length === 0) throw new Error("no mailbox has a \"mail\" entry, so there is nothing to render for the mailroom");
